@@ -1,7 +1,6 @@
-venv/
+.venv/
 __pycache__/
-*.pyc
-.env
+*.py[cod]
 .pytest_cache/
-.coverage
-htmlcov/
+*.db
+.env
