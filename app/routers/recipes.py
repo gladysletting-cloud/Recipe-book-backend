@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Recipe, RecipeIngredient
-from app.schemas import IngredientItem, RecipeCreate, RecipeOut
+from app.schemas.recipe import IngredientItem, RecipeCreate, RecipeOut
 
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])

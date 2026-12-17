@@ -44,9 +44,3 @@ class CategoryOut(BaseModel):
     description: str
 
     model_config = {"from_attributes": True}
-
-
-class IngredientItem(BaseModel):
-    name: str
-    quantity: float
-    unit: str = ""

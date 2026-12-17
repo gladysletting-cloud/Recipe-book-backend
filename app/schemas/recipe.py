@@ -3,6 +3,13 @@ from pydantic import BaseModel, Field
 
 from app.models.recipe import IngredientLine
 
+
+class IngredientItem(BaseModel):
+    name: str
+    quantity: float
+    unit: str = ""
+
+
 class IngredientIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     # defaults to name if omitted
