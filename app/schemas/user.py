@@ -1,4 +1,3 @@
-from typing import List, Optional
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -31,16 +30,3 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
-
-
-class CategoryCreate(BaseModel):
-    name: str = Field(..., min_length=2, max_length=100)
-    description: str = ""
-
-
-class CategoryOut(BaseModel):
-    id: int
-    name: str
-    description: str
-
-    model_config = {"from_attributes": True}

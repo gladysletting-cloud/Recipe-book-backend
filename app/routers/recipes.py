@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Recipe, RecipeIngredient
-from app.schemas.recipe import IngredientItem, RecipeCreate, RecipeOut
+from app.schemas import IngredientLine, RecipeCreate, RecipeOut
+from app.services.matcher import match_recipes
 
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
@@ -31,8 +32,9 @@ def serialize_recipe(
     factor = effective_servings / base_servings
 
     scaled_ingredients = [
-        IngredientItem(
+        IngredientLine(
             name=item.name,
+            display=item.name,
             quantity=round(item.quantity * factor, 2),
             unit=item.unit
         )
@@ -129,39 +131,7 @@ def match_recipes_by_ingredients(
     db: Session = Depends(get_db)
 ):
 
-    pantry = {
-        item.strip().lower()
-        for item in ingredients.split(",")
-        if item.strip()
-    }
-
-    if not pantry:
-        return []
-
-    scored = []
-
-    for recipe in db.query(Recipe).all():
-
-        recipe_items = {
-            ing.name.strip().lower()
-            for ing in recipe.ingredients
-        }
-
-        overlap = sum(
-            1
-            for r_item in recipe_items
-            if any(
-                p_item in r_item or r_item in p_item
-                for p_item in pantry
-            )
-        )
-
-        if overlap > 0:
-            scored.append((overlap, recipe))
-
-    scored.sort(
-        key=lambda pair: (-pair[0], pair[1].id)
-    )
+    scored = match_recipes(db, ingredients)
 
     return [
         serialize_recipe(recipe, matched_count=count)
