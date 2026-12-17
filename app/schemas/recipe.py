@@ -1,11 +1,21 @@
-from beanie import PydanticObjectId
 from pydantic import BaseModel, Field
 
-from app.models.recipe import IngredientLine
+
+class IngredientLine(BaseModel):
+    name: str
+    display: str
+    quantity: float | None = None
+    unit: str | None = None
+
+
+class IngredientItem(BaseModel):
+    name: str
+    quantity: float
+    unit: str = ""
+
 
 class IngredientIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
-    # defaults to name if omitted
     display: str | None = Field(None, max_length=120)
     quantity: float | None = Field(None, gt=0)
     unit: str | None = Field(None, max_length=20)
@@ -27,7 +37,7 @@ class MatchRequest(BaseModel):
 
 
 class RecipeOut(BaseModel):
-    id: str
+    id: int
     title: str
     description: str
     category: str
@@ -36,22 +46,3 @@ class RecipeOut(BaseModel):
     ingredients: list[IngredientLine] = []
     steps: list[str] = []
     matched_count: int | None = None
-
-
-class RecipeMatch(BaseModel):
-    id: str
-    title: str
-    prep_minutes: int | None = None
-    matched: int
-    missing: list[str]
-    missing_count: int
-
-
-class RecipePublic(BaseModel):
-    id: PydanticObjectId
-    title: str
-    steps: list[str]
-    servings: int
-    prep_minutes: int | None = None
-    tags: list[str] = []
-    ingredients: list[IngredientLine]

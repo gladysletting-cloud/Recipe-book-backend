@@ -1,44 +1,32 @@
-from pydantic import BaseModel
-from beanie import Document, PydanticObjectId
-from pymongo import IndexModel, ASCENDING
+from sqlalchemy import Column, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
+
+from app.database import Base
+from app.models.user import user_favorites
 
 
-class IngredientLine(BaseModel):
-    name: str
-    display: str
-    quantity: float | None = None
-    unit: str | None = None
+class Recipe(Base):
+    __tablename__ = "recipes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(200), index=True, nullable=False)
+    description = Column(Text, default="", nullable=False)
+    category = Column(String(100), index=True, default="General", nullable=False)
+    servings = Column(Integer, default=2, nullable=False)
+    status = Column(String(20), default="pending", nullable=False)
+    steps_json = Column(Text, default="[]", nullable=False)
+
+    ingredients = relationship("RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan")
+    favorited_by = relationship("User", secondary=user_favorites, back_populates="favorites")
 
 
-class Recipe(Document):
-    title: str
-    description: str = ""
-    category: str = "General"
-    status: str = "published"          # adjust the default to your team's workflow
-    steps: list[str]
-    servings: int = 4
-    ingredients: list[IngredientLine]
-    ingredient_names: list[str]
-    prep_minutes: int | None = None
-    tags: list[str] = []
+class RecipeIngredient(Base):
+    __tablename__ = "recipe_ingredients"
 
-    class Settings:
-        name = "recipes"
-        indexes = [IndexModel([("ingredient_names", ASCENDING)])]
+    id = Column(Integer, primary_key=True, index=True)
+    recipe_id = Column(Integer, ForeignKey("recipes.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(120), index=True, nullable=False)
+    quantity = Column(Float, default=1.0, nullable=False)
+    unit = Column(String(50), default="", nullable=False)
 
-class RecipeMatch(BaseModel):          # one row in the "what can I cook?" results
-    id: str
-    title: str
-    prep_minutes: int | None = None
-    matched: int
-    missing: list[str]
-    missing_count: int
-
-
-class RecipePublic(BaseModel):         # the single recipe page, with scaled quantities
-    id: PydanticObjectId
-    title: str
-    steps: list[str]
-    servings: int
-    prep_minutes: int | None = None
-    ingredients: list[IngredientLine]
+    recipe = relationship("Recipe", back_populates="ingredients")
