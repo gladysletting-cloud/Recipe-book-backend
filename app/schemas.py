@@ -50,24 +50,3 @@ class IngredientItem(BaseModel):
     name: str
     quantity: float
     unit: str = ""
-
-
-class RecipeCreate(BaseModel):
-    title: str
-    description: str = ""
-    category: str = "General"
-    servings: int = 2
-    ingredients: List[IngredientItem] = []
-    steps: List[str] = []
-
-
-class RecipeOut(BaseModel):
-    id: int
-    title: str
-    description: str
-    category: str
-    servings: int
-    status: str
-    ingredients: List[IngredientItem] = []
-    steps: List[str] = []
-    matched_count: Optional[int] = None
