@@ -5,10 +5,12 @@ from datetime import datetime
 from typing import Any, Dict, List
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.mpesa import Payment
+from app.schemas.mpesa import MpesaSTKRequest, PaymentOut, TipSummaryOut
 from app.schemas.mpesa import MpesaSTKRequest, PaymentOut
+from app.models.mpesa import Payment
 
 router = APIRouter(prefix="/mpesa", tags=["M-Pesa"])
 
@@ -133,11 +135,14 @@ def mpesa_callback(body: Dict[str, Any], db: Session = Depends(get_db)):
     if not payment:
         return {"ResultCode": 0, "ResultDesc": "Accepted"}
 
-    if result_code == 0:
+    if payment.status == "completed":
+        return {"ResultCode": 0, "ResultDesc": "Accepted"}
+
+    if str(result_code) == "0":
         payment.status = "completed"
         items = stk_callback.get("CallbackMetadata", {}).get("Item", [])
         for item in items:
-            if item.get("Name") == "MpesaReceiptNumber":
+            if item.get("Name") == "MpesaReceiptNumber" and item.get("Value") is not None:
                 payment.mpesa_receipt_number = str(item.get("Value"))
     else:
         payment.status = "failed"
@@ -158,3 +163,19 @@ def get_payment_status(checkout_request_id: str, db: Session = Depends(get_db)):
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found.")
     return payment
+
+@router.get("/tips/{recipe_id}/summary", response_model=TipSummaryOut)
+def get_recipe_tip_summary(recipe_id: int, db: Session = Depends(get_db)):
+    total, count = (
+        db.query(
+            func.coalesce(func.sum(Payment.amount), 0.0),
+            func.count(Payment.id),
+        )
+        .filter(Payment.recipe_id == recipe_id, Payment.status == "completed")
+        .one()
+    )
+    return TipSummaryOut(
+        recipe_id=recipe_id,
+        total_tips_kes=float(total),
+        completed_count=int(count),
+    )

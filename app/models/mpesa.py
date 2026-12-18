@@ -8,6 +8,8 @@ class Payment(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    recipe_id = Column(Integer, nullable=True, index=True)
+    creator_name = Column(String(120), nullable=True)
     phone_number = Column(String(20), nullable=False)
     amount = Column(Float, nullable=False)
     account_reference = Column(String(100), nullable=False, default="RecipeBook")

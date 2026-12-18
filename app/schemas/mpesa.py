@@ -20,3 +20,8 @@ class PaymentOut(BaseModel):
     result_desc: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+class TipSummaryOut(BaseModel):
+    recipe_id: int
+    total_tips_kes: float
+    completed_count: int
