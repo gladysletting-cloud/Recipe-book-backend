@@ -1,7 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import Base, engine
-from app.routers import admin, auth, categories, favorites, recipes
+from app.routers import admin, auth, categories, favorites, mpesa, recipes
+from app.models.mpesa import Payment  # noqa: F401
+
 
 Base.metadata.create_all(bind=engine)
 
@@ -24,6 +26,8 @@ app.include_router(categories.router)
 app.include_router(recipes.router)
 app.include_router(favorites.router)
 app.include_router(admin.router)
+app.include_router(mpesa.router)
+
 
 
 @app.get("/")
