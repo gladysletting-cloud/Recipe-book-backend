@@ -30,4 +30,5 @@ jobs:
           DATABASE_URL: sqlite:///./test_ci.db
           SECRET_KEY: ci-test-secret
           ALLOW_MOCK_SOCIAL: "true"
-        run: pytest -v
+          PYTHONPATH: .
+        run: python -m pytest -v
