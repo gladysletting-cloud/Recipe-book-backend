@@ -3,14 +3,10 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import Base, engine
 from app.routers import admin, auth, categories, favorites, mpesa, recipes
-from app.models.mpesa import Payment
-from seed_recipes import seed_recipes
 
 app = FastAPI(title="Recipe Book API", version="1.0.0")
 
-# Comma-separated list, e.g. "https://your-app.vercel.app,https://user.github.io"
 frontend_urls = [
     url.strip()
     for url in os.getenv("FRONTEND_URLS", "").split(",")
@@ -20,25 +16,29 @@ frontend_urls = [
 allow_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://gladysletting-cloud.github.io",
+    "https://recipe-book-frontend-ed55.onrender.com",
     *frontend_urls,
 ]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://recipe-book-frontend-ed55.onrender.com",
-    ],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
 @app.on_event("startup")
 def load_recipes():
-    seed_recipes()
+    if os.getenv("SKIP_SEED_RECIPES", "").lower() in {"1", "true", "yes"}:
+        return
+    try:
+        from seed_recipes import seed_recipes
+
+        seed_recipes()
+    except Exception as exc:
+        print(f"Skipping seed_recipes on startup: {exc}")
 
 
 app.include_router(auth.router)
