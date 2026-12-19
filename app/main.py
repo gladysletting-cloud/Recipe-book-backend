@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.database import Base, engine
 from app.routers import admin, auth, categories, favorites, mpesa, recipes
-from app.models.mpesa import Payment  # noqa: F401
+from app.models.mpesa import Payment
+from seed_recipes import seed_recipes
 
 
 Base.metadata.create_all(bind=engine)
@@ -21,6 +23,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+def load_recipes():
+    seed_recipes()
+
 
 app.include_router(auth.router)
 app.include_router(categories.router)
