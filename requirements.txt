@@ -1,12 +1,11 @@
 fastapi
 uvicorn[standard]
-sqlalchemy
 pydantic[email]
 python-jose[cryptography]
 passlib[bcrypt]
 bcrypt<4.1
 pytest
 httpx
-
-psycopg2-binary
-psycopg[binary]
+pymongo
+dnspython
+mongomock

@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,10 +8,21 @@ from app.routers import admin, auth, categories, favorites, mpesa, recipes
 from app.models.mpesa import Payment
 from seed_recipes import seed_recipes
 
-
-Base.metadata.create_all(bind=engine)
-
 app = FastAPI(title="Recipe Book API", version="1.0.0")
+
+# Comma-separated list, e.g. "https://your-app.vercel.app,https://user.github.io"
+frontend_urls = [
+    url.strip()
+    for url in os.getenv("FRONTEND_URLS", "").split(",")
+    if url.strip()
+]
+
+allow_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://gladysletting-cloud.github.io",
+    *frontend_urls,
+]
 
 app.add_middleware(
     CORSMiddleware,

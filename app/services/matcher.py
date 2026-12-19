@@ -1,17 +1,11 @@
-from sqlalchemy.orm import Session
-
-from app.models import Recipe
+from app.services.normalize import normalize
 
 
-def match_recipes(
-    db: Session,
-    ingredients: str,
-    limit: int | None = None,
-) -> list[tuple[int, Recipe]]:
+def match_recipes(recipes: list[dict], ingredients: str, limit: int | None = None) -> list[tuple[int, dict]]:
     """Return (overlap count, recipe) pairs, best matches first."""
 
     pantry = {
-        item.strip().lower()
+        normalize(item)
         for item in ingredients.split(",")
         if item.strip()
     }
@@ -20,27 +14,19 @@ def match_recipes(
         return []
 
     scored = []
-
-    for recipe in db.query(Recipe).all():
+    for recipe in recipes:
         recipe_items = {
-            ing.name.strip().lower()
-            for ing in recipe.ingredients
+            normalize(ing.get("name", ""))
+            for ing in recipe.get("ingredients", [])
+            if ing.get("name")
         }
-
         overlap = sum(
             1
             for r_item in recipe_items
-            if any(
-                p_item in r_item or r_item in p_item
-                for p_item in pantry
-            )
+            if any(p_item in r_item or r_item in p_item for p_item in pantry)
         )
-
         if overlap > 0:
             scored.append((overlap, recipe))
 
-    scored.sort(
-        key=lambda pair: (-pair[0], pair[1].id)
-    )
-
+    scored.sort(key=lambda pair: (-pair[0], int(pair[1].get("id", 0))))
     return scored[:limit] if limit is not None else scored

@@ -1,14 +1,23 @@
 import os
 import urllib.request
 import json
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
-from app.database import get_db
-from app.models import User
+from app.database import get_collection, next_id
 from app.schemas import AuthResponse, SocialLoginRequest, UserLogin, UserOut, UserRegister
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def _public_user(user: dict) -> UserOut:
+    return UserOut(
+        id=int(user["id"]),
+        username=user.get("username", ""),
+        email=user.get("email", ""),
+        role=user.get("role", "user"),
+    )
 
 
 def verify_google_token(id_token: str) -> dict:
@@ -41,45 +50,49 @@ def verify_google_token(id_token: str) -> dict:
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register_user(payload: UserRegister, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+def register_user(payload: UserRegister):
+    users = get_collection("users")
+    email = payload.email.lower()
+    existing = users.find_one({"email": email}, {"_id": 0})
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="An account with this email already exists.",
         )
 
-    is_first_user = db.query(User).count() == 0
-    user = User(
-        username=payload.username.strip(),
-        email=payload.email.lower(),
-        hashed_password=hash_password(payload.password),
-        provider="local",
-        role="admin" if is_first_user else "user",
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    is_first_user = users.count_documents({}) == 0
+    user = {
+        "id": next_id("users"),
+        "username": payload.username.strip(),
+        "email": email,
+        "hashed_password": hash_password(payload.password),
+        "provider": "local",
+        "role": "admin" if is_first_user else "user",
+        "favorites": [],
+    }
+    users.insert_one(user)
 
     token = create_access_token(user)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+    return AuthResponse(access_token=token, user=_public_user(user))
 
 
 @router.post("/login", response_model=AuthResponse)
-def login_user(payload: UserLogin, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
-    if not user or not verify_password(payload.password, user.hashed_password):
+def login_user(payload: UserLogin):
+    users = get_collection("users")
+    email = payload.email.lower()
+    user = users.find_one({"email": email}, {"_id": 0})
+    if not user or not verify_password(payload.password, user.get("hashed_password")):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
 
     token = create_access_token(user)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+    return AuthResponse(access_token=token, user=_public_user(user))
 
 
 @router.post("/social", response_model=AuthResponse)
-def social_login(payload: SocialLoginRequest, db: Session = Depends(get_db)):
+def social_login(payload: SocialLoginRequest):
     if payload.provider.lower() != "google":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -88,24 +101,25 @@ def social_login(payload: SocialLoginRequest, db: Session = Depends(get_db)):
 
     profile = verify_google_token(payload.id_token)
     email = profile["email"].lower()
-    user = db.query(User).filter(User.email == email).first()
+    users = get_collection("users")
+    user = users.find_one({"email": email}, {"_id": 0})
 
     if not user:
-        user = User(
-            username=profile.get("name") or email.split("@")[0],
-            email=email,
-            hashed_password=None,
-            provider="google",
-            role="user",
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        user = {
+            "id": next_id("users"),
+            "username": profile.get("name") or email.split("@")[0],
+            "email": email,
+            "hashed_password": None,
+            "provider": "google",
+            "role": "user",
+            "favorites": [],
+        }
+        users.insert_one(user)
 
     token = create_access_token(user)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+    return AuthResponse(access_token=token, user=_public_user(user))
 
 
 @router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_user)):
-    return UserOut.model_validate(current_user)
+def get_me(current_user: dict = Depends(get_current_user)):
+    return _public_user(current_user)
