@@ -15,6 +15,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "https://gladysletting-cloud.github.io",
+        "https://recipe-book-frontend-ed55.onrender.com",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -27,7 +28,6 @@ app.include_router(recipes.router)
 app.include_router(favorites.router)
 app.include_router(admin.router)
 app.include_router(mpesa.router)
-
 
 
 @app.get("/")
