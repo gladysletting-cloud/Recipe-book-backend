@@ -14,7 +14,7 @@ uvicorn app.main:app --reload
 
 Default local MongoDB URL: `mongodb://localhost:27017` (database `recipe_book`).
 
-## Deploy (recommended for juniors: Render)
+## Deploy (Render)
 
 1. Create a free MongoDB Atlas cluster and copy the connection string.
 2. Create a new Web Service on Render pointing to this repo.
