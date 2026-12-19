@@ -27,8 +27,6 @@ jobs:
 
       - name: Run pytest suite
         env:
-          DATABASE_URL: sqlite:///./test_ci.db
           SECRET_KEY: ci-test-secret
           ALLOW_MOCK_SOCIAL: "true"
-          PYTHONPATH: .
-        run: python -m pytest -v
+        run: pytest -v

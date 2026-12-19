@@ -1,187 +1,114 @@
-import json
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Query, status
 
-from app.database import get_db
-from app.models import Recipe, RecipeIngredient
+from app.database import get_collection, next_id
 from app.schemas import IngredientLine, RecipeCreate, RecipeOut
 from app.services.matcher import match_recipes
-
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
 
 
-# Convert a recipe into a response format
 def serialize_recipe(
-    recipe: Recipe,
+    recipe: dict,
     target_servings: Optional[int] = None,
-    matched_count: Optional[int] = None
+    matched_count: Optional[int] = None,
 ) -> RecipeOut:
-
-    base_servings = recipe.servings or 2
-
-    effective_servings = (
-        target_servings
-        if target_servings and target_servings > 0
-        else base_servings
-    )
-
+    base_servings = int(recipe.get("servings") or 2)
+    effective_servings = target_servings if target_servings and target_servings > 0 else base_servings
     factor = effective_servings / base_servings
 
-    scaled_ingredients = [
-        IngredientLine(
-            name=item.name,
-            display=item.name,
-            quantity=round(item.quantity * factor, 2),
-            unit=item.unit
+    scaled_ingredients = []
+    for item in recipe.get("ingredients", []):
+        qty = item.get("quantity")
+        scaled_qty = round(float(qty) * factor, 2) if qty is not None else None
+        name = item.get("name", "")
+        unit = item.get("unit", "") or ""
+        scaled_ingredients.append(
+            IngredientLine(
+                name=name,
+                display=item.get("display") or name,
+                quantity=scaled_qty,
+                unit=unit,
+            )
         )
-        for item in recipe.ingredients
-    ]
 
     return RecipeOut(
-        id=recipe.id,
-        title=recipe.title,
-        description=recipe.description,
-        category=recipe.category,
+        id=int(recipe["id"]),
+        title=recipe.get("title", ""),
+        description=recipe.get("description", ""),
+        category=recipe.get("category", "General"),
         servings=effective_servings,
-        status=recipe.status,
+        status=recipe.get("status", "pending"),
         ingredients=scaled_ingredients,
-        steps=json.loads(recipe.steps_json or "[]"),
-        matched_count=matched_count
+        steps=recipe.get("steps", []) or [],
+        matched_count=matched_count,
     )
 
 
-# Get all recipes and search recipes
 @router.get("", response_model=List[RecipeOut])
 def search_recipes(
     q: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db)
 ):
-
-    query = db.query(Recipe)
-
+    recipes_col = get_collection("recipes")
+    query: dict = {}
     if category and category.lower() != "all":
-        query = query.filter(
-            Recipe.category.ilike(category.strip())
-        )
+        query["category"] = {"$regex": f"^{category.strip()}$", "$options": "i"}
+
+    recipes = list(recipes_col.find(query, {"_id": 0}).sort("id", -1))
 
     if q and q.strip():
-        term = f"%{q.strip()}%"
+        term = q.strip().lower()
+        def matches(r: dict) -> bool:
+            hay = " ".join(
+                [r.get("title", ""), r.get("description", "")]
+                + [ing.get("name", "") for ing in r.get("ingredients", [])]
+            ).lower()
+            return term in hay
+        recipes = [r for r in recipes if matches(r)]
 
-        query = query.outerjoin(RecipeIngredient).filter(
-            or_(
-                Recipe.title.ilike(term),
-                Recipe.description.ilike(term),
-                RecipeIngredient.name.ilike(term)
-            )
-        ).distinct()
-
-    recipes = query.order_by(Recipe.id.desc()).all()
-
-    return [
-        serialize_recipe(recipe)
-        for recipe in recipes
-    ]
+    return [serialize_recipe(recipe) for recipe in recipes]
 
 
-# Create a new recipe
-@router.post(
-    "",
-    response_model=RecipeOut,
-    status_code=status.HTTP_201_CREATED
-)
-def create_recipe(
-    payload: RecipeCreate,
-    db: Session = Depends(get_db)
-):
-
-    recipe = Recipe(
-        title=payload.title.strip(),
-        description=payload.description.strip(),
-        category=payload.category.strip() or "General",
-        servings=max(1, payload.servings),
-        status="approved",
-        steps_json=json.dumps(payload.steps)
-    )
-
-    for item in payload.ingredients:
-        recipe.ingredients.append(
-            RecipeIngredient(
-                name=item.name.strip(),
-                quantity=item.quantity,
-                unit=item.unit.strip()
-            )
-        )
-
-    db.add(recipe)
-    db.commit()
-    db.refresh(recipe)
-
+@router.post("", response_model=RecipeOut, status_code=status.HTTP_201_CREATED)
+def create_recipe(payload: RecipeCreate):
+    recipes_col = get_collection("recipes")
+    recipe = {
+        "id": next_id("recipes"),
+        "title": payload.title.strip(),
+        "description": payload.description.strip(),
+        "category": payload.category.strip() or "General",
+        "servings": max(1, payload.servings),
+        "status": "approved",
+        "steps": payload.steps,
+        "ingredients": [
+            {
+                "name": item.name.strip(),
+                "display": item.display or item.name.strip(),
+                "quantity": item.quantity,
+                "unit": (item.unit or "").strip(),
+            }
+            for item in payload.ingredients
+        ],
+    }
+    recipes_col.insert_one(recipe)
     return serialize_recipe(recipe)
 
 
-# Find recipes using available ingredients
 @router.get("/match", response_model=List[RecipeOut])
-def match_recipes_by_ingredients(
-    ingredients: str = Query(..., min_length=1),
-    db: Session = Depends(get_db)
-):
-
-    scored = match_recipes(db, ingredients)
-
-    return [
-        serialize_recipe(recipe, matched_count=count)
-        for count, recipe in scored
-    ]
+def match_recipes_by_ingredients(ingredients: str = Query(..., min_length=1)):
+    recipes = list(get_collection("recipes").find({}, {"_id": 0}))
+    scored = match_recipes(recipes, ingredients)
+    return [serialize_recipe(recipe, matched_count=count) for count, recipe in scored]
 
 
-# Get details of a single recipe
 @router.get("/{recipe_id}", response_model=RecipeOut)
 def get_recipe_detail(
     recipe_id: int,
     servings: Optional[int] = Query(default=None, ge=1),
-    db: Session = Depends(get_db)
 ):
-
-    recipe = db.query(Recipe).filter(
-        Recipe.id == recipe_id
-    ).first()
-
+    recipe = get_collection("recipes").find_one({"id": recipe_id}, {"_id": 0})
     if not recipe:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Recipe not found."
-        )
-
-    return serialize_recipe(
-        recipe,
-        target_servings=servings
-    )
-
-
-# Scale a recipe according to the number of servings
-@router.get("/{recipe_id}/scale", response_model=RecipeOut)
-def scale_recipe_servings(
-    recipe_id: int,
-    servings: int = Query(..., ge=1),
-    db: Session = Depends(get_db)
-):
-
-    recipe = db.query(Recipe).filter(
-        Recipe.id == recipe_id
-    ).first()
-
-    if not recipe:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Recipe not found."
-        )
-
-    return serialize_recipe(
-        recipe,
-        target_servings=servings
-    )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found.")
+    return serialize_recipe(recipe, target_servings=servings)

@@ -1,37 +1,4 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from app.database import Base, get_db
-from app.main import app
-
-SQLALCHEMY_TEST_URL = "sqlite:///./test_fav_admin.db"
-engine = create_engine(SQLALCHEMY_TEST_URL, connect_args={"check_same_thread": False})
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
-def override_get_db():
-    db = TestingSessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-@pytest.fixture(autouse=True)
-def setup_database():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    app.dependency_overrides[get_db] = override_get_db
-    yield
-    app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=engine)
-
-
-client = TestClient(app)
-
-
-def register_and_get_headers(username: str, email: str):
+def register_and_get_headers(client, username: str, email: str):
     res = client.post(
         "/auth/register",
         json={"username": username, "email": email, "password": "password123"},
@@ -40,9 +7,9 @@ def register_and_get_headers(username: str, email: str):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_favorites_add_list_and_remove():
-    admin_headers = register_and_get_headers("AdminUser", "admin@example.com")
-    user_headers = register_and_get_headers("RegularUser", "user@example.com")
+def test_favorites_add_list_and_remove(client):
+    admin_headers = register_and_get_headers(client, "AdminUser", "admin@example.com")
+    user_headers = register_and_get_headers(client, "RegularUser", "user@example.com")
 
     recipe = client.post(
         "/recipes",
@@ -63,9 +30,9 @@ def test_favorites_add_list_and_remove():
     assert client.get("/favorites", headers=user_headers).json() == []
 
 
-def test_admin_approve_delete_and_role_guard():
-    admin_headers = register_and_get_headers("AdminUser", "admin@example.com")
-    user_headers = register_and_get_headers("RegularUser", "user@example.com")
+def test_admin_approve_delete_and_role_guard(client):
+    admin_headers = register_and_get_headers(client, "AdminUser", "admin@example.com")
+    user_headers = register_and_get_headers(client, "RegularUser", "user@example.com")
 
     recipe = client.post(
         "/recipes",

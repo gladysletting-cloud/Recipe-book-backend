@@ -1,11 +1,2 @@
-from app.models.category import Category
-from app.models.recipe import Recipe, RecipeIngredient
-from app.models.user import User, user_favorites
-
-__all__ = [
-    "Category",
-    "Recipe",
-    "RecipeIngredient",
-    "User",
-    "user_favorites",
-]
+# Models are no longer SQLAlchemy ORM classes (the app uses MongoDB).
+# These names are kept only to avoid import errors in older scripts.
