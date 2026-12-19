@@ -1,18 +1,41 @@
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from pymongo import MongoClient, ReturnDocument
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./recipe_book.db")
+MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017")
+MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "recipe_book")
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
+_client: MongoClient | None = None
+
+
+def get_client() -> MongoClient:
+    global _client
+    if _client is None:
+        _client = MongoClient(MONGODB_URL)
+    return _client
 
 
 def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+    return get_client()[MONGODB_DB_NAME]
+
+
+def get_collection(name: str):
+    return get_db()[name]
+
+
+def next_id(collection_name: str) -> int:
+    """Simple auto-increment id so the API keeps using integer IDs."""
+    counters = get_collection("counters")
+    doc = counters.find_one_and_update(
+        {"_id": collection_name},
+        {"$inc": {"seq": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return int(doc["seq"])
+
+
+def close_client():
+    global _client
+    if _client is not None:
+        _client.close()
+        _client = None
