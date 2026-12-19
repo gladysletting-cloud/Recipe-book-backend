@@ -1,37 +1,49 @@
-# Recipe Book Backend (FastAPI + MongoDB)
+# Recipe Book Backend
 
-Simple FastAPI backend for the Recipe Book app. Data is stored in **MongoDB**.
+A FastAPI backend service for the **Recipe Book System**, written so anyone—whether a teammate, reviewer, or first-time contributor—can understand what the server does, how data flows through it.
 
-## Run locally
+---
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # set MONGODB_URL, SECRET_KEY, FRONTEND_URLS
-uvicorn app.main:app --reload
-```
+## What This Backend Is
 
-Default local MongoDB URL: `mongodb://localhost:27017` (database `recipe_book`).
+Think of this backend as the **kitchen, pantry, and ledger** behind the Recipe Book website. While the React frontend handles what users see and click, this service:
 
-## Deploy (Render)
+- Creates accounts and verifies logins (email/password and Google Sign-In).
+- Stores and searches recipes, ingredients, favorites, and moderation approvals.
+- Calculates ingredient scaling and matches recipes to ingredients a user already has.
+- Starts **M-Pesa STK Push** tip requests, records payment statuses (`pending`, `completed`, `failed`), and summarizes tips per recipe.
 
-1. Create a free MongoDB Atlas cluster and copy the connection string.
-2. Create a new Web Service on Render pointing to this repo.
-3. Set environment variables:
-   - `MONGODB_URL` = your Atlas connection string
-   - `MONGODB_DB_NAME` = `recipe_book`
-   - `SECRET_KEY` = a long random string
-   - `FRONTEND_URLS` = your frontend URL(s), comma-separated (e.g. `https://your-app.vercel.app,https://<user>.github.io`)
-4. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+---
 
-Render free tier sleeps when idle (first request may take ~30-60s). That's normal.
+## How the Pieces Fit Together
 
-The frontend must set `VITE_API_URL` to this backend's public URL.
+1. **API Entry & CORS (`app/main.py`):** Starts FastAPI, wires up routers, and allows approved frontend origins to make requests.
+2. **Routers (`app/routers/`):** Separate HTTP endpoints for Authentication, Recipes, Favorites, Admin, and M-Pesa.
+3. **Database Models (`app/models.py`):** SQLAlchemy tables for users, recipes, ingredients, favorites, and payments (including `recipe_id` and `creator_name`).
+4. **Validation Schemas (`app/schemas.py`):** Pydantic models that check incoming requests and shape responses (`AuthResponse`, `RecipeOut`, `MpesaSTKRequest`, `PaymentOut`, `TipSummaryOut`, etc.).
 
-## Key env vars
+---
 
-- `MONGODB_URL` / `MONGODB_DB_NAME` – MongoDB connection
-- `FRONTEND_URLS` – allowed CORS origins (your deployed frontend)
-- `SECRET_KEY` – JWT signing secret
-- `MPESA_*` – M-Pesa config (mocked when `MPESA_MOCK_MODE=true`)
+## Features & Endpoints Explained
+
+- **Authentication (`/auth/*`):** Register (`POST /auth/register`), email/password login (`POST /auth/login`), Google token sign-in (`POST /auth/social`), and current-user lookup (`GET /auth/me`).
+- **Recipes (`/recipes/*`):** Browse/search (`GET /recipes`), create (`POST /recipes`), match by ingredients (`GET /recipes/match`), view details (`GET /recipes/{recipe_id}`), and scale servings (`GET /recipes/{recipe_id}/scale`).
+- **Favorites (`/favorites/*`):** List, add, and remove saved recipes for signed-in users.
+- **Admin (`/admin/*`):** List all recipes, approve submissions (`PATCH /admin/recipes/{recipe_id}/approve`), and delete entries.
+- **M-Pesa Tipping (`/mpesa/*`):** Initiate STK Push (`POST /mpesa/stkpush`), receive callbacks (`POST /mpesa/callback`), list or inspect payments, and fetch per-recipe tip totals (`GET /mpesa/tips/{recipe_id}/summary`). Supports `MPESA_MOCK_MODE=true` for local/demo testing.
+- **Health Check (`GET /`):** Confirms the service is up.
+
+---
+
+## LINK OF THE REPOSITORIES
+
+Recipe-book-frontend:"https://github.com/gladysletting-cloud/Recipe-book-frontend"
+
+Recipe-book-backend:"https://github.com/gladysletting-cloud/Recipe-book-backend"
+
+## LINK OF THE DEPLOYED WEBSITE
+
+FRONTEND:"https://recipe-book-frontend-ed55.onrender.com/"
+
+
+BACKEND:"https://recipe-book-backend-4npn.onrender.com"
